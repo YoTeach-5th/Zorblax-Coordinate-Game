@@ -1,0 +1,1303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zorblax — Coordinate Plotting Activity</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Exo+2:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:       #080c14;
+    --surface:  #0d1520;
+    --panel:    #111d2e;
+    --border:   rgba(46,204,113,0.25);
+    --green:    #2ecc71;
+    --green-d:  #1a8a4a;
+    --green-dim:#1a3d2a;
+    --red:      #e74c3c;
+    --purple:   #9b59b6;
+    --orange:   #e67e22;
+    --blue:     #3498db;
+    --gold:     #f0c040;
+    --text:     #d0e8d0;
+    --muted:    rgba(208,232,208,0.45);
+    --radius:   8px;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body {
+    font-family:'Exo 2', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height:100vh;
+    overflow-x:hidden;
+  }
+
+  /* ── SCANLINE OVERLAY ── */
+  body::after {
+    content:'';
+    position:fixed; inset:0; pointer-events:none; z-index:999;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.08) 2px,
+      rgba(0,0,0,0.08) 4px
+    );
+  }
+
+  /* ── STAR FIELD ── */
+  .starfield {
+    position:fixed; inset:0; pointer-events:none; z-index:0;
+    overflow:hidden;
+  }
+  .star {
+    position:absolute; border-radius:50%; background:#fff;
+    animation: twinkle var(--dur) ease-in-out infinite alternate;
+  }
+  @keyframes twinkle { 0%{opacity:0.2;} 100%{opacity:1;} }
+
+  /* ── SCREENS ── */
+  .screen { display:none; position:relative; z-index:1; min-height:100vh; }
+  .screen.active { display:flex; flex-direction:column; align-items:center; justify-content:center; padding:1.5rem 1rem; }
+
+  /* ── NAME SCREEN ── */
+  .name-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 2.5rem 3rem;
+    max-width: 480px; width:100%;
+    text-align:center;
+    box-shadow: 0 0 60px rgba(46,204,113,0.1);
+  }
+  .zorblax-title {
+    font-family:'Orbitron',sans-serif;
+    font-size: clamp(32px,7vw,52px);
+    font-weight:900;
+    color: var(--green);
+    letter-spacing:4px;
+    text-shadow: 0 0 30px rgba(46,204,113,0.6), 0 0 60px rgba(46,204,113,0.2);
+    margin-bottom:0.25rem;
+    animation: glow-pulse 2.5s ease-in-out infinite alternate;
+  }
+  @keyframes glow-pulse {
+    0%  { text-shadow: 0 0 20px rgba(46,204,113,0.5); }
+    100%{ text-shadow: 0 0 50px rgba(46,204,113,0.9), 0 0 100px rgba(46,204,113,0.3); }
+  }
+  .name-card .subtitle {
+    font-family:'Orbitron',sans-serif;
+    font-size:10px; letter-spacing:5px; color:var(--muted);
+    text-transform:uppercase; margin-bottom:1.75rem;
+  }
+  .transmission-box {
+    background:rgba(46,204,113,0.06);
+    border:1px solid rgba(46,204,113,0.2);
+    border-radius:8px;
+    padding:1rem 1.25rem;
+    margin-bottom:1.75rem;
+    font-size:14px; line-height:1.8; color:var(--text);
+    text-align:left;
+  }
+  .transmission-box .tx-label {
+    font-family:'Orbitron',sans-serif;
+    font-size:9px; letter-spacing:3px; color:var(--green);
+    text-transform:uppercase; margin-bottom:0.5rem; opacity:0.7;
+  }
+  .tx-blink { animation: blink 1s step-end infinite; color:var(--green); }
+  @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0;} }
+
+  .field-group { text-align:left; margin-bottom:1rem; }
+  .field-label {
+    display:block;
+    font-family:'Orbitron',sans-serif;
+    font-size:9px; letter-spacing:2px; color:var(--green);
+    text-transform:uppercase; margin-bottom:6px; opacity:0.7;
+  }
+  .field-input {
+    width:100%; padding:11px 16px;
+    background:rgba(46,204,113,0.05);
+    border:1px solid rgba(46,204,113,0.3);
+    border-radius:6px;
+    font-family:'Exo 2',sans-serif; font-size:16px; color:var(--text);
+    outline:none; transition:border-color 0.2s, box-shadow 0.2s;
+  }
+  .field-input:focus { border-color:var(--green); box-shadow:0 0 12px rgba(46,204,113,0.2); }
+  .field-input::placeholder { color:rgba(208,232,208,0.25); font-style:italic; }
+  .field-error { color:var(--red); font-size:12px; margin-top:5px; display:none; }
+
+  /* ── BUTTONS ── */
+  .btn {
+    display:inline-block; border:none; border-radius:6px; cursor:pointer;
+    font-family:'Orbitron',sans-serif; font-weight:700;
+    letter-spacing:1.5px; text-transform:uppercase;
+    padding:11px 28px; font-size:12px;
+    transition:all 0.15s;
+  }
+  .btn:hover { transform:translateY(-2px); }
+  .btn:active { transform:translateY(0); }
+  .btn-green {
+    background:linear-gradient(135deg,#1a8a4a,#2ecc71);
+    color:#001a0a;
+    box-shadow:0 4px 20px rgba(46,204,113,0.4);
+  }
+  .btn-green:hover { box-shadow:0 8px 30px rgba(46,204,113,0.6); }
+  .btn-ghost {
+    background:transparent; color:var(--text);
+    border:1px solid rgba(208,232,208,0.25);
+  }
+  .btn-ghost:hover { background:rgba(208,232,208,0.08); }
+  .btn-red {
+    background:linear-gradient(135deg,#a93226,#e74c3c);
+    color:#fff; box-shadow:0 4px 20px rgba(231,76,60,0.3);
+  }
+  .btn-row { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin-top:1.25rem; }
+
+  /* ── GAME SCREEN ── */
+  #screen-game { padding:0; align-items:stretch; justify-content:flex-start; }
+
+  .game-topbar {
+    display:flex; align-items:center; gap:1rem;
+    padding:0.6rem 1.25rem;
+    background:rgba(8,12,20,0.95);
+    border-bottom:1px solid var(--border);
+    backdrop-filter:blur(10px);
+    position:sticky; top:0; z-index:10;
+    flex-wrap:wrap;
+  }
+  .topbar-title {
+    font-family:'Orbitron',sans-serif; font-size:12px;
+    letter-spacing:3px; color:var(--green); text-transform:uppercase;
+  }
+  .topbar-player {
+    font-size:12px; color:var(--muted); font-style:italic;
+  }
+  .topbar-right { margin-left:auto; display:flex; gap:8px; align-items:center; }
+  .stat-pill {
+    background:rgba(46,204,113,0.08);
+    border:1px solid var(--border);
+    border-radius:100px;
+    padding:3px 12px; font-size:11px;
+    font-family:'Orbitron',sans-serif;
+  }
+  .stat-pill span { color:var(--green); font-weight:700; }
+
+  .game-layout {
+    display:grid;
+    grid-template-columns:1fr 300px;
+    gap:0;
+    flex:1;
+    max-width:1050px;
+    margin:0 auto;
+    width:100%;
+    padding:1.25rem;
+    gap:1.25rem;
+  }
+  @media(max-width:750px){ .game-layout{ grid-template-columns:1fr; } }
+
+  /* ── CANVAS ── */
+  .canvas-col { display:flex; flex-direction:column; align-items:center; }
+  .canvas-heading {
+    font-family:'Orbitron',sans-serif; font-size:10px;
+    letter-spacing:3px; color:var(--muted); text-transform:uppercase;
+    margin-bottom:0.6rem;
+  }
+  #gameCanvas {
+    border:1px solid var(--border);
+    border-radius:var(--radius);
+    box-shadow:0 0 40px rgba(46,204,113,0.08), 0 20px 60px rgba(0,0,0,0.6);
+    cursor:crosshair;
+    display:block; max-width:100%;
+    background:#060b10;
+    touch-action:none;
+  }
+  #gameCanvas:hover { border-color:rgba(46,204,113,0.5); }
+  .canvas-hint {
+    margin-top:0.6rem; font-size:11px; color:var(--muted);
+    font-style:italic; text-align:center;
+  }
+
+  /* ── SIDEBAR ── */
+  .sidebar { display:flex; flex-direction:column; gap:0.9rem; }
+
+  .panel {
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:var(--radius);
+    padding:1rem 1.1rem;
+  }
+  .panel-label {
+    font-family:'Orbitron',sans-serif; font-size:9px;
+    letter-spacing:2.5px; color:var(--green); text-transform:uppercase;
+    margin-bottom:0.65rem; opacity:0.7;
+  }
+
+  /* Section target display */
+  .target-panel {
+    background:rgba(46,204,113,0.06);
+    border:1px solid rgba(46,204,113,0.3);
+    border-radius:var(--radius); padding:1rem 1.1rem;
+    position:relative; overflow:hidden;
+  }
+  .target-panel::before {
+    content:'';
+    position:absolute; inset:0;
+    background:radial-gradient(circle at 50% 50%, rgba(46,204,113,0.06) 0%, transparent 70%);
+    animation:tp-glow 2s ease-in-out infinite alternate;
+  }
+  @keyframes tp-glow { 0%{opacity:0.4;} 100%{opacity:1;} }
+  .tp-section-name {
+    font-family:'Orbitron',sans-serif; font-size:18px; font-weight:700;
+    color:#fff; letter-spacing:2px; position:relative;
+  }
+  .tp-point-num {
+    font-size:12px; color:var(--muted); margin-top:4px; position:relative;
+  }
+  .tp-lift-warning {
+    margin-top:8px; padding:6px 10px;
+    background:rgba(240,192,64,0.12); border:1px solid rgba(240,192,64,0.3);
+    border-radius:4px; font-size:11px; color:var(--gold);
+    display:none; position:relative;
+  }
+  .tp-lift-warning.visible { display:block; }
+
+  /* Click feedback */
+  .click-feedback {
+    border-radius:6px; padding:8px 12px;
+    font-size:13px; min-height:38px;
+    transition:all 0.25s; font-style:italic;
+    display:flex; align-items:center; gap:8px;
+  }
+  .click-feedback.idle { background:rgba(208,232,208,0.04); color:var(--muted); border:1px dashed rgba(208,232,208,0.1); }
+  .click-feedback.correct { background:rgba(46,204,113,0.12); color:#5effa0; border:1px solid rgba(46,204,113,0.3); }
+  .click-feedback.wrong   { background:rgba(231,76,60,0.12); color:#ff9080; border:1px solid rgba(231,76,60,0.3); }
+
+  /* Hint */
+  .hint-locked {
+    text-align:center; padding:8px;
+    border:1px dashed rgba(208,232,208,0.1);
+    border-radius:6px; font-size:11px; color:rgba(208,232,208,0.25);
+  }
+  .hint-unlocked { display:none; }
+  .hint-content {
+    background:rgba(240,192,64,0.07); border:1px dashed rgba(240,192,64,0.3);
+    border-radius:6px; padding:0.75rem; font-size:12px;
+    color:rgba(240,192,64,0.85); line-height:1.6; display:none;
+  }
+  .hint-content.visible { display:block; }
+
+  /* Progress orbs */
+  .orb-wrap { display:flex; flex-wrap:wrap; gap:4px; }
+  .orb {
+    width:9px; height:9px; border-radius:50%;
+    background:rgba(208,232,208,0.1);
+    border:1px solid rgba(208,232,208,0.15);
+    transition:all 0.3s;
+  }
+  .orb.done { background:var(--green); border-color:var(--green-d); box-shadow:0 0 5px var(--green); }
+  .orb.current { background:var(--gold); border-color:var(--gold); animation:orb-pulse 1.4s infinite; }
+  @keyframes orb-pulse { 0%,100%{box-shadow:0 0 3px var(--gold);} 50%{box-shadow:0 0 10px var(--gold);} }
+
+  /* Section legend */
+  .legend-item { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted); margin-bottom:5px; }
+  .legend-swatch { width:16px; height:3px; border-radius:2px; flex-shrink:0; }
+
+  /* Story log */
+  .tx-log {
+    background:rgba(0,0,0,0.3);
+    border:1px solid rgba(46,204,113,0.1);
+    border-radius:6px; padding:0.75rem;
+    max-height:130px; overflow-y:auto;
+    font-size:11px;
+  }
+  .tx-log::-webkit-scrollbar { width:3px; }
+  .tx-log::-webkit-scrollbar-thumb { background:var(--green-dim); border-radius:2px; }
+  .tx-entry { color:rgba(208,232,208,0.55); padding:3px 0; border-bottom:1px solid rgba(255,255,255,0.04); line-height:1.5; font-style:italic; }
+  .tx-entry:last-child { border-bottom:none; color:rgba(208,232,208,0.9); }
+  .tx-tag { font-family:'Orbitron',sans-serif; font-size:9px; color:var(--green); font-style:normal; margin-right:4px; letter-spacing:1px; }
+
+  /* ── VICTORY ── */
+  .victory-wrap { max-width:780px; width:100%; text-align:center; }
+  .victory-title {
+    font-family:'Orbitron',sans-serif;
+    font-size:clamp(26px,5vw,48px); font-weight:900;
+    color:var(--green); letter-spacing:4px;
+    text-shadow:0 0 40px rgba(46,204,113,0.7);
+    margin-bottom:0.4rem;
+    animation:glow-pulse 2s ease-in-out infinite alternate;
+  }
+  .victory-sub {
+    font-family:'Orbitron',sans-serif; font-size:11px;
+    letter-spacing:4px; color:var(--muted); text-transform:uppercase; margin-bottom:1.5rem;
+  }
+  #victoryCanvas {
+    border:1px solid rgba(46,204,113,0.4); border-radius:var(--radius);
+    box-shadow:0 0 60px rgba(46,204,113,0.15); max-width:100%;
+    display:block; margin:0 auto 1.5rem;
+  }
+  .victory-stats {
+    display:flex; gap:1rem; justify-content:center; flex-wrap:wrap; margin-bottom:1.5rem;
+  }
+  .v-stat {
+    background:var(--panel); border:1px solid var(--border);
+    border-radius:var(--radius); padding:0.9rem 1.75rem; min-width:110px;
+  }
+  .v-stat .vv { font-family:'Orbitron',sans-serif; font-size:26px; font-weight:900; color:var(--green); }
+  .v-stat .vl { font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:1.5px; margin-top:3px; font-family:'Orbitron',sans-serif; }
+
+  /* ── RESULTS (print) ── */
+  #screen-results { background:#fff; }
+  #screen-results.active { background:#fff; }
+  .results-page {
+    max-width:740px; width:100%; background:white; color:#111;
+    font-family:'Exo 2',sans-serif;
+    border:3px solid #1a8a4a; border-radius:8px; overflow:hidden;
+    box-shadow:0 20px 60px rgba(0,0,0,0.3);
+  }
+  .rp-header { background:linear-gradient(135deg,#001a0a,#0a3d1a); padding:1.25rem 2rem; text-align:center; }
+  .rp-header h1 { font-family:'Orbitron',sans-serif; font-size:22px; font-weight:900; color:#2ecc71; letter-spacing:3px; }
+  .rp-header p { font-size:12px; color:rgba(46,204,113,0.6); margin-top:3px; font-family:'Orbitron',sans-serif; letter-spacing:2px; }
+  .rp-body { padding:1.5rem 2rem; }
+  .rp-student-bar { display:flex; gap:1.5rem; flex-wrap:wrap; background:#f0faf4; border:1px solid #c3e6cb; border-radius:6px; padding:0.9rem 1.25rem; margin-bottom:1.25rem; }
+  .rp-field { flex:1; min-width:140px; }
+  .rp-field label { display:block; font-family:'Orbitron',sans-serif; font-size:8px; letter-spacing:2px; color:#1a8a4a; text-transform:uppercase; margin-bottom:3px; }
+  .rp-field .val { font-size:16px; font-weight:600; color:#111; border-bottom:1px solid #c3e6cb; padding-bottom:2px; }
+  .rp-stats { display:grid; grid-template-columns:repeat(4,1fr); gap:0.75rem; margin-bottom:1.25rem; }
+  .rp-stat { background:#f0faf4; border:1px solid #c3e6cb; border-radius:6px; padding:0.75rem; text-align:center; }
+  .rp-stat .sv { font-family:'Orbitron',sans-serif; font-size:22px; font-weight:900; color:#1a8a4a; }
+  .rp-stat .sl { font-size:9px; color:#5a8a6a; text-transform:uppercase; letter-spacing:1px; margin-top:2px; font-family:'Orbitron',sans-serif; }
+  .rp-section-title { font-family:'Orbitron',sans-serif; font-size:10px; font-weight:700; color:#1a8a4a; text-transform:uppercase; letter-spacing:2px; margin:1rem 0 0.5rem; border-bottom:1px solid #c3e6cb; padding-bottom:4px; }
+  .rp-table { width:100%; border-collapse:collapse; font-size:12px; margin-bottom:1rem; }
+  .rp-table th { background:#1a8a4a; color:#fff; padding:6px 10px; text-align:left; font-family:'Orbitron',sans-serif; font-size:8px; letter-spacing:1px; text-transform:uppercase; }
+  .rp-table td { padding:5px 10px; border-bottom:1px solid #e8f5ec; color:#111; }
+  .rp-table tr.good td { color:#1a8a4a; }
+  .rp-table tr.poor td { color:#a93226; }
+  .rp-comment { border:2px dashed #c3e6cb; border-radius:6px; padding:1rem; margin-top:0.75rem; }
+  .rp-comment label { display:block; font-family:'Orbitron',sans-serif; font-size:8px; letter-spacing:2px; color:#1a8a4a; text-transform:uppercase; margin-bottom:8px; }
+  .rp-line { border-bottom:1px solid #c3e6cb; height:22px; margin-bottom:6px; }
+  .rp-footer { background:#f0faf4; border-top:1px solid #c3e6cb; padding:0.75rem 1.5rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; font-size:10px; color:#5a8a6a; font-family:'Orbitron',sans-serif; letter-spacing:1px; }
+
+  /* ── KEY SCREEN ── */
+  #screen-key { background:#030806; }
+  #screen-key.active { background:#030806; }
+  .key-card { max-width:820px; width:100%; }
+  .key-header { background:rgba(26,138,74,0.15); border:1px solid rgba(46,204,113,0.4); border-radius:var(--radius) var(--radius) 0 0; padding:1.25rem 1.75rem; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem; }
+  .key-header h1 { font-family:'Orbitron',sans-serif; font-size:18px; font-weight:900; color:var(--green); }
+  .key-body { background:rgba(13,21,32,0.95); border:1px solid rgba(46,204,113,0.2); border-top:none; border-radius:0 0 var(--radius) var(--radius); padding:1.5rem; }
+  .key-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:1rem; margin-bottom:1.25rem; }
+  .key-sec { background:rgba(8,12,20,0.8); border:1px solid rgba(46,204,113,0.15); border-radius:6px; overflow:hidden; }
+  .key-sec-hdr { padding:0.5rem 0.9rem; display:flex; align-items:center; gap:8px; border-bottom:1px solid rgba(255,255,255,0.05); }
+  .key-sec-hdr h3 { font-family:'Orbitron',sans-serif; font-size:11px; font-weight:700; }
+  .key-sec-hdr .kc { font-size:9px; margin-left:auto; color:var(--muted); }
+  .key-tbl { width:100%; border-collapse:collapse; font-size:11px; font-family:'Orbitron',sans-serif; }
+  .key-tbl th { padding:4px 8px; text-align:left; font-size:8px; letter-spacing:1px; border-bottom:1px solid rgba(255,255,255,0.06); opacity:0.5; }
+  .key-tbl td { padding:3px 8px; border-bottom:1px solid rgba(255,255,255,0.04); }
+  .key-tbl tr:last-child td { border-bottom:none; }
+  .key-tbl .lift-row td { color:rgba(240,192,64,0.6); font-style:italic; font-size:9px; }
+  .rubric-tbl { width:100%; border-collapse:collapse; font-size:12px; margin-top:0.75rem; }
+  .rubric-tbl th { background:rgba(46,204,113,0.15); color:var(--green); font-family:'Orbitron',sans-serif; font-size:9px; letter-spacing:1px; padding:7px 10px; text-align:left; border-bottom:1px solid var(--border); }
+  .rubric-tbl td { padding:7px 10px; border-bottom:1px solid rgba(255,255,255,0.05); font-size:11px; color:rgba(208,232,208,0.8); vertical-align:top; line-height:1.5; }
+
+  /* ── PASSWORD MODAL ── */
+  .pw-overlay { position:fixed; inset:0; z-index:200; background:rgba(0,0,0,0.8); display:flex; align-items:center; justify-content:center; backdrop-filter:blur(4px); }
+  .pw-box { background:var(--panel); border:1px solid rgba(46,204,113,0.4); border-radius:12px; padding:2rem 2.5rem; max-width:360px; width:90%; text-align:center; box-shadow:0 0 60px rgba(46,204,113,0.12); }
+  .pw-box h3 { font-family:'Orbitron',sans-serif; font-size:14px; color:var(--green); margin-bottom:0.5rem; }
+  .pw-box p { font-size:12px; color:var(--muted); margin-bottom:1.25rem; line-height:1.6; }
+  .pw-input { width:100%; padding:10px; text-align:center; background:rgba(46,204,113,0.05); border:1px solid rgba(46,204,113,0.3); border-radius:6px; color:#fff; font-family:'Orbitron',sans-serif; font-size:16px; letter-spacing:4px; outline:none; margin-bottom:0.6rem; }
+  .pw-input:focus { border-color:var(--green); }
+  .pw-err { color:var(--red); font-size:11px; margin-bottom:0.6rem; min-height:14px; }
+
+  /* ── CONFETTI ── */
+  .confetti-piece { position:fixed; pointer-events:none; z-index:100; animation:cf-fall linear forwards; border-radius:2px; }
+  @keyframes cf-fall { 0%{transform:translateY(-20px) rotate(0deg);opacity:1;} 100%{transform:translateY(105vh) rotate(720deg);opacity:0;} }
+
+  /* ── ANIMATIONS ── */
+  .fade-in { animation:fade-in 0.5s ease forwards; }
+  @keyframes fade-in { from{opacity:0;transform:translateY(16px);} to{opacity:1;transform:translateY(0);} }
+
+  @media print {
+    body { background:#fff !important; }
+    .starfield,.screen { display:none !important; }
+    #screen-results { display:block !important; background:#fff !important; padding:0 !important; min-height:0 !important; }
+    .results-page { box-shadow:none !important; }
+    .no-print { display:none !important; }
+  }
+  @media(max-width:500px){
+    .name-card { padding:1.75rem 1.25rem; }
+    .rp-stats { grid-template-columns:repeat(2,1fr); }
+  }
+</style>
+</head>
+<body>
+
+<!-- STARFIELD -->
+<div class="starfield" id="starfield"></div>
+
+<!-- ══════════════════════════════════
+     SCREEN 0 — NAME / INTRO
+══════════════════════════════════ -->
+<div id="screen-name" class="screen active">
+  <div class="name-card fade-in">
+    <div class="zorblax-title">ZORBLAX</div>
+    <div class="subtitle">Alien Signal Detected</div>
+
+    <div class="transmission-box">
+      <div class="tx-label">📡 Incoming Transmission</div>
+      Scientists have picked up a strange signal from just outside town. Hidden inside the signal is a set of coordinates. Plot them all in order and you'll reveal exactly what showed up. Use your paper coordinate scroll and plot each point on the grid.<span class="tx-blink">█</span>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label" for="studentName">Agent Name</label>
+      <input type="text" class="field-input" id="studentName" placeholder="Your full name" maxlength="60" autocomplete="off" onkeydown="if(event.key==='Enter')startGame()">
+      <div class="field-error" id="nameError">⚠ Enter your name to begin.</div>
+    </div>
+    <div class="field-group">
+      <label class="field-label" for="studentPeriod">Class / Period</label>
+      <input type="text" class="field-input" id="studentPeriod" placeholder="e.g. Period 3 or Block B" maxlength="40" autocomplete="off" onkeydown="if(event.key==='Enter')startGame()">
+    </div>
+
+    <button class="btn btn-green" style="width:100%;margin-top:0.5rem;" onclick="startGame()">
+      ▶ Begin Mission
+    </button>
+
+    <p style="margin-top:1.25rem;font-size:11px;text-align:center;color:rgba(208,232,208,0.25);">
+      Teacher? <button onclick="promptTeacherKey()" style="background:none;border:none;color:rgba(46,204,113,0.4);font-size:11px;cursor:pointer;text-decoration:underline;">Answer Key →</button>
+    </p>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════
+     SCREEN 1 — GAME
+══════════════════════════════════ -->
+<div id="screen-game" class="screen">
+  <div class="game-topbar">
+    <div>
+      <div class="topbar-title">⬡ Zorblax Signal</div>
+      <div class="topbar-player" id="topbarPlayer"></div>
+    </div>
+    <div class="topbar-right">
+      <div class="stat-pill">Score <span id="scoreVal">0</span></div>
+      <div class="stat-pill">Streak <span id="streakVal">0</span>🔥</div>
+      <div class="stat-pill"><span id="progressVal">0</span>/<span id="totalVal">0</span></div>
+    </div>
+  </div>
+
+  <div class="game-layout">
+    <!-- LEFT: canvas -->
+    <div class="canvas-col">
+      <div class="canvas-heading">✦ Signal Grid — Click to Plot ✦</div>
+      <canvas id="gameCanvas" width="480" height="480"></canvas>
+      <div class="canvas-hint">Click directly on the grid where you think the point belongs</div>
+    </div>
+
+    <!-- RIGHT: sidebar -->
+    <div class="sidebar">
+
+      <!-- Target -->
+      <div class="target-panel">
+        <div class="panel-label">📡 Current Target</div>
+        <div class="tp-section-name" id="tpSection">—</div>
+        <div class="tp-point-num" id="tpPointNum">—</div>
+        <div class="tp-lift-warning" id="tpLift">✦ New line — lift your pencil before clicking!</div>
+      </div>
+
+      <!-- Click feedback -->
+      <div class="click-feedback idle" id="clickFeedback">
+        👆 Click the grid to plot your point
+      </div>
+
+      <!-- Hint -->
+      <div class="panel">
+        <div class="panel-label">💡 Hint</div>
+        <div class="hint-locked" id="hintLocked">🔒 Unlocks after 2 wrong clicks</div>
+        <div class="hint-unlocked" id="hintUnlocked">
+          <button class="btn btn-ghost" onclick="toggleHint()" id="hintBtn" style="width:100%;font-size:10px;padding:8px;">Reveal Hint</button>
+          <div class="hint-content" id="hintContent"></div>
+        </div>
+      </div>
+
+      <!-- Progress -->
+      <div class="panel">
+        <div class="panel-label">📊 Progress</div>
+        <div class="orb-wrap" id="orbWrap"></div>
+      </div>
+
+      <!-- Section legend -->
+      <div class="panel">
+        <div class="panel-label">🛸 Zorblax Anatomy</div>
+        <div id="legendList"></div>
+      </div>
+
+      <!-- Log -->
+      <div class="panel">
+        <div class="panel-label">📡 Signal Log</div>
+        <div class="tx-log" id="txLog">
+          <div class="tx-entry">Signal locked. Awaiting first plot...</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════
+     SCREEN 2 — VICTORY
+══════════════════════════════════ -->
+<div id="screen-victory" class="screen">
+  <div class="victory-wrap fade-in">
+    <div class="victory-title">ZORBLAX REVEALED!</div>
+    <div class="victory-sub">⬡ Signal Decoded ⬡</div>
+    <canvas id="victoryCanvas" width="440" height="440"></canvas>
+    <div style="max-width:500px;margin:0 auto 1.5rem;font-size:14px;line-height:1.9;text-align:center;color:var(--muted);">
+      The signal is decoded. Zorblax has been identified and catalogued by scientists worldwide. <strong style="color:var(--green);">Mission complete.</strong>
+    </div>
+    <div class="victory-stats" id="victoryStats"></div>
+    <div class="btn-row">
+      <button class="btn btn-green" onclick="showResults()">🖨 Print Results</button>
+      <button class="btn btn-ghost" onclick="restartGame()">↺ Plot Again</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════
+     SCREEN 3 — RESULTS (printable)
+══════════════════════════════════ -->
+<div id="screen-results" class="screen">
+  <div class="results-page fade-in">
+    <div class="rp-header">
+      <h1>ZORBLAX</h1>
+      <p>Coordinate Plotting Activity — Student Results</p>
+    </div>
+    <div class="rp-body">
+      <div class="rp-student-bar">
+        <div class="rp-field"><label>Agent Name</label><div class="val" id="rName">—</div></div>
+        <div class="rp-field"><label>Class / Period</label><div class="val" id="rPeriod">—</div></div>
+        <div class="rp-field"><label>Date</label><div class="val" id="rDate">—</div></div>
+      </div>
+      <div class="rp-stats">
+        <div class="rp-stat"><div class="sv" id="rScore">—</div><div class="sl">Score</div></div>
+        <div class="rp-stat"><div class="sv" id="rAcc">—</div><div class="sl">Accuracy</div></div>
+        <div class="rp-stat"><div class="sv" id="rTime">—</div><div class="sl">Time</div></div>
+        <div class="rp-stat"><div class="sv" id="rHints">—</div><div class="sl">Hints Used</div></div>
+      </div>
+      <div class="rp-section-title">📊 Section Breakdown</div>
+      <table class="rp-table">
+        <thead><tr><th>Section</th><th>Points</th><th>1st Click Correct</th><th>Total Clicks</th><th>Result</th></tr></thead>
+        <tbody id="rSecTable"></tbody>
+      </table>
+      <div class="rp-section-title">⚠ Points That Needed Extra Tries</div>
+      <table class="rp-table">
+        <thead><tr><th>Point #</th><th>Section</th><th>Clicks Needed</th></tr></thead>
+        <tbody id="rHardTable"></tbody>
+      </table>
+      <div class="rp-comment">
+        <label>Teacher Comments &amp; Grade</label>
+        <div class="rp-line"></div><div class="rp-line"></div><div class="rp-line"></div>
+        <div style="display:flex;gap:2rem;margin-top:4px;">
+          <div style="font-size:10px;color:#5a8a6a;font-family:'Orbitron',sans-serif;letter-spacing:1px;">GRADE: <span style="display:inline-block;width:70px;border-bottom:1px solid #c3e6cb;"></span></div>
+          <div style="font-size:10px;color:#5a8a6a;font-family:'Orbitron',sans-serif;letter-spacing:1px;">INITIAL: <span style="display:inline-block;width:50px;border-bottom:1px solid #c3e6cb;"></span></div>
+        </div>
+      </div>
+    </div>
+    <div class="rp-footer">
+      <span>ZORBLAX — Coordinate Plotting Activity</span>
+      <span id="rFooter"></span>
+    </div>
+  </div>
+  <div class="btn-row no-print" style="margin-top:1.25rem;">
+    <button class="btn btn-green" onclick="window.print()">🖨 Print</button>
+    <button class="btn btn-ghost" onclick="showScreen('screen-victory')">← Back</button>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════
+     SCREEN 4 — TEACHER KEY
+══════════════════════════════════ -->
+<div id="screen-key" class="screen">
+  <div class="key-card fade-in">
+    <div class="key-header">
+      <div>
+        <h1>🗝 Teacher Answer Key</h1>
+        <div style="font-size:11px;color:rgba(46,204,113,0.6);margin-top:3px;font-family:'Orbitron',sans-serif;letter-spacing:1px;">ZORBLAX — Coordinate Plotting Activity</div>
+      </div>
+      <div style="background:var(--green);color:#001a0a;font-family:'Orbitron',sans-serif;font-size:10px;font-weight:700;letter-spacing:2px;padding:6px 14px;border-radius:4px;">TEACHER ONLY</div>
+    </div>
+    <div class="key-body">
+      <div style="background:rgba(46,204,113,0.07);border:1px solid rgba(46,204,113,0.2);border-radius:6px;padding:0.9rem 1.1rem;margin-bottom:1.25rem;font-size:12px;color:var(--muted);line-height:1.7;">
+        <strong style="color:var(--green);">About this activity:</strong> Students plot 78 coordinate pairs on a 0–16 grid across 6 sections, clicking directly on the grid (no coordinates shown on screen). They must read coordinates from the printed scroll. Hint unlocks after 2 failed clicks per point. Password: <strong style="color:var(--gold);" id="keyShowPw"></strong>
+      </div>
+      <canvas id="keyCanvas" width="320" height="320" style="border:1px solid rgba(46,204,113,0.3);border-radius:6px;display:block;margin:0 auto 1.25rem;"></canvas>
+      <div style="display:flex;gap:1rem;flex-wrap:wrap;justify-content:center;font-size:11px;color:var(--muted);margin-bottom:1.25rem;" id="keyLegend"></div>
+      <div class="key-grid" id="keyGrid"></div>
+      <div style="background:rgba(13,21,32,0.8);border:1px solid var(--border);border-radius:6px;padding:1.1rem;margin-top:0.75rem;">
+        <div style="font-family:'Orbitron',sans-serif;font-size:10px;color:var(--green);letter-spacing:2px;margin-bottom:0.75rem;">GRADING RUBRIC</div>
+        <table class="rubric-tbl">
+          <thead><tr><th>Score</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td style="color:var(--gold);font-family:'Orbitron',sans-serif;font-weight:700;">A+ / 100%</td><td>All 78 points correct on first click, no hints. Perfect signal decoding.</td></tr>
+            <tr><td style="color:var(--green);font-family:'Orbitron',sans-serif;font-weight:700;">A / 90–99%</td><td>All points correct, minor self-corrected errors, 0–1 hints used.</td></tr>
+            <tr><td style="color:var(--purple);font-family:'Orbitron',sans-serif;font-weight:700;">B / 80–89%</td><td>All complete. 2–4 hints used. Some points needed 2–3 clicks.</td></tr>
+            <tr><td style="color:var(--orange);font-family:'Orbitron',sans-serif;font-weight:700;">C / 70–79%</td><td>Most correct. 5+ hints. Some axis confusion evident.</td></tr>
+            <tr><td style="color:var(--red);font-family:'Orbitron',sans-serif;font-weight:700;">Below 70%</td><td>Struggled with x/y order or axis direction. Recommend review.</td></tr>
+          </tbody>
+        </table>
+        <div style="margin-top:0.75rem;font-size:11px;color:var(--muted);line-height:1.6;">
+          <strong style="color:var(--gold);">Standard:</strong> CCSS 5.G.A.1 — Plot coordinate pairs in the first quadrant of a coordinate plane.<br>
+          <strong style="color:var(--gold);">Common errors:</strong> Reversing x/y axes · counting from top-left instead of bottom-left · off-by-one near origin.
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="btn-row" style="margin-top:1.25rem;">
+    <button class="btn btn-ghost" onclick="showScreen('screen-name')">← Back</button>
+    <button class="btn btn-green" onclick="window.print()">🖨 Print Key</button>
+  </div>
+</div>
+
+<!-- PASSWORD MODAL -->
+<div id="pwOverlay" class="pw-overlay" style="display:none;">
+  <div class="pw-box">
+    <div style="font-size:28px;margin-bottom:0.5rem;">🗝</div>
+    <h3>Teacher Access</h3>
+    <p>Enter the teacher password<br>to view the answer key.</p>
+    <input type="password" class="pw-input" id="pwInput" placeholder="••••••" maxlength="30"
+      onkeydown="if(event.key==='Enter')checkPw(); if(event.key==='Escape')closePw();">
+    <div class="pw-err" id="pwErr"></div>
+    <div class="btn-row" style="margin-top:0;">
+      <button class="btn btn-ghost" style="padding:8px 20px;font-size:11px;" onclick="closePw()">Cancel</button>
+      <button class="btn btn-green" style="padding:8px 20px;font-size:11px;" onclick="checkPw()">Enter →</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ════════════════════════════════════════
+// TEACHER PASSWORD — change this!
+// ════════════════════════════════════════
+const TEACHER_PASSWORD = 'zorblax2024';
+
+// ════════════════════════════════════════
+// ZORBLAX COORDINATE DATA  (grid 0–16)
+// ════════════════════════════════════════
+const SECTIONS = [
+  {
+    name: 'Body', color: '#2ecc71', darkColor: '#1a8a4a',
+    desc: 'The round alien body — connect all points and close back to point 1',
+    close: true, lifts: [],
+    points: [
+      [3,2],[2,4],[2,7],[3,9],[4,10],[5,11],[6,11],[7,12],
+      [8,12],[9,11],[10,11],[11,10],[12,9],[13,7],[13,4],
+      [12,2],[10,1],[8,1],[6,1],[4,1],[3,2]
+    ]
+  },
+  {
+    name: 'Eye', color: '#e74c3c', darkColor: '#a93226',
+    desc: 'The massive single eye — connect all 11 points and close back to point 1',
+    close: true, lifts: [],
+    points: [
+      [6,7],[6,9],[7,10],[8,10],[9,10],[10,9],[10,7],
+      [9,6],[8,6],[7,6],[6,7]
+    ]
+  },
+  {
+    name: 'Pupil', color: '#1a1a2e', darkColor: '#555',
+    desc: 'The dark pupil inside the eye — connect all 7 points and close to point 1',
+    close: true, lifts: [],
+    points: [
+      [7,7],[7,8],[8,9],[9,8],[9,7],[8,7],[7,7]
+    ]
+  },
+  {
+    name: 'Antenna', color: '#9b59b6', darkColor: '#6c3483',
+    desc: 'Left antenna (pts 1–7), LIFT PENCIL, Right antenna (pts 8–14)',
+    close: false, lifts: [7],
+    points: [
+      [7,12],[6,13],[5,14],[4,15],[5,15],[6,14],[7,13],
+      [8,12],[9,13],[10,14],[11,15],[10,15],[9,14],[8,13]
+    ]
+  },
+  {
+    name: 'Mouth', color: '#e67e22', darkColor: '#a04000',
+    desc: 'The fanged mouth — connect all 15 points and close back to point 1',
+    close: true, lifts: [],
+    points: [
+      [5,4],[5,3],[6,2],[7,3],[8,3],[9,2],[10,3],[11,3],[11,4],
+      [10,5],[9,4],[8,5],[7,4],[6,5],[5,4]
+    ]
+  },
+  {
+    name: 'Claws', color: '#3498db', darkColor: '#1f6fa0',
+    desc: 'Left claws (pts 1–5), LIFT PENCIL, Right claws (pts 6–10)',
+    close: false, lifts: [5],
+    points: [
+      [2,4],[1,3],[0,4],[1,5],[2,5],
+      [13,4],[14,3],[15,4],[14,5],[13,5]
+    ]
+  }
+];
+
+// Flatten
+const ALL_PTS = [];
+SECTIONS.forEach((sec, si) => {
+  sec.points.forEach((pt, pi) => {
+    ALL_PTS.push({
+      x: pt[0], y: pt[1],
+      si, pi,
+      sec,
+      isFirst: pi === 0,
+      isLift: sec.lifts.includes(pi) && pi > 0
+    });
+  });
+});
+
+const LOG_MSGS = {
+  0:  'First coordinate locked in — the signal flickers to life!',
+  5:  "Zorblax's body outline is emerging...",
+  10: 'The body is taking shape. Scientists scrambling for cameras!',
+  21: "Something in the signal — is that an eye?",
+  25: 'A massive single eye stares out from the grid!',
+  32: 'The pupil... it almost looks like it\'s watching you.',
+  35: 'Antenna signals detected — Zorblax is trying to communicate!',
+  42: 'Full antenna array visible. This thing came from far away.',
+  43: 'A mouth! Rows of teeth forming in the signal data...',
+  57: 'Claws! Scientists are backing away from the equipment.',
+  66: 'Almost fully decoded — one final section remains!',
+  77: 'Signal fully decoded. Zorblax is REAL. Mission complete!'
+};
+
+// ════════════════════════════════════════
+// STATE
+// ════════════════════════════════════════
+const CS = 480, GN = 16, MG = 34, CELL = (CS - MG*2) / GN;
+let curIdx = 0, score = 0, streak = 0;
+let attempts = [], plotted = [];
+let totalHints = 0, hintUsedNow = false, hintVisible = false;
+let firstTryCount = 0;
+let startTime, endTime;
+let gCanvas, gctx;
+let hoverGX = null, hoverGY = null;
+let studentName = '', studentPeriod = '';
+
+function cx(gx) { return MG + gx * CELL; }
+function cy(gy) { return CS - MG - gy * CELL; }
+
+// ════════════════════════════════════════
+// SCREENS
+// ════════════════════════════════════════
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+function startGame() {
+  const n = document.getElementById('studentName').value.trim();
+  if (!n) { document.getElementById('nameError').style.display = 'block'; return; }
+  document.getElementById('nameError').style.display = 'none';
+  studentName = n;
+  studentPeriod = document.getElementById('studentPeriod').value.trim() || '—';
+  showScreen('screen-game');
+  initGame();
+}
+
+function restartGame() { showScreen('screen-game'); initGame(); }
+
+function showResults() {
+  showScreen('screen-results');
+  populateResults();
+  setTimeout(() => drawFullCreature('resultsCanvas', 320, true), 100);
+}
+
+// ════════════════════════════════════════
+// INIT
+// ════════════════════════════════════════
+function initGame() {
+  curIdx = 0; score = 0; streak = 0;
+  totalHints = 0; hintUsedNow = false; hintVisible = false; firstTryCount = 0;
+  attempts = ALL_PTS.map(() => 0);
+  plotted  = ALL_PTS.map(() => false);
+  startTime = Date.now();
+
+  gCanvas = document.getElementById('gameCanvas');
+  gctx = gCanvas.getContext('2d');
+
+  document.getElementById('topbarPlayer').textContent = '⬡ ' + studentName;
+  document.getElementById('totalVal').textContent = ALL_PTS.length;
+
+  buildLegend();
+  buildOrbs();
+  updateUI();
+  drawCanvas();
+
+  // Click to plot
+  gCanvas.onclick = function(e) {
+    if (curIdx >= ALL_PTS.length) return;
+    const r = gCanvas.getBoundingClientRect();
+    const sx = CS / r.width, sy = CS / r.height;
+    const px = (e.clientX - r.left) * sx;
+    const py = (e.clientY - r.top) * sy;
+    const gx = Math.round((px - MG) / CELL);
+    const gy = Math.round((CS - MG - py) / CELL);
+    if (gx < 0 || gx > GN || gy < 0 || gy > GN) return;
+    handlePlot(gx, gy);
+  };
+
+  // Touch support
+  gCanvas.ontouchend = function(e) {
+    e.preventDefault();
+    if (curIdx >= ALL_PTS.length) return;
+    const t = e.changedTouches[0];
+    const r = gCanvas.getBoundingClientRect();
+    const sx = CS / r.width, sy = CS / r.height;
+    const px = (t.clientX - r.left) * sx;
+    const py = (t.clientY - r.top) * sy;
+    const gx = Math.round((px - MG) / CELL);
+    const gy = Math.round((CS - MG - py) / CELL);
+    if (gx < 0 || gx > GN || gy < 0 || gy > GN) return;
+    handlePlot(gx, gy);
+  };
+
+  // Hover crosshair
+  gCanvas.onmousemove = function(e) {
+    const r = gCanvas.getBoundingClientRect();
+    const sx = CS / r.width, sy = CS / r.height;
+    const px = (e.clientX - r.left) * sx;
+    const py = (e.clientY - r.top) * sy;
+    hoverGX = Math.round(Math.max(0, Math.min(GN, (px - MG) / CELL)));
+    hoverGY = Math.round(Math.max(0, Math.min(GN, (CS - MG - py) / CELL)));
+  };
+  gCanvas.onmouseleave = () => { hoverGX = null; hoverGY = null; };
+}
+
+// ════════════════════════════════════════
+// PLOT LOGIC
+// ════════════════════════════════════════
+function handlePlot(gx, gy) {
+  const target = ALL_PTS[curIdx];
+  attempts[curIdx]++;
+
+  if (gx === target.x && gy === target.y) {
+    // ✓ CORRECT
+    if (attempts[curIdx] === 1 && !hintUsedNow) firstTryCount++;
+    score += Math.max(10 - (attempts[curIdx]-1)*2, 2) + (streak >= 3 ? 3 : 0) + (hintUsedNow ? 0 : 2);
+    streak++;
+    hintUsedNow = false;
+    plotted[curIdx] = true;
+
+    const secDone = curIdx === ALL_PTS.length-1 || ALL_PTS[curIdx+1].si !== target.si;
+    setFeedback(
+      secDone    ? `✓ Section "${target.sec.name}" complete!` :
+      streak >= 5 ? `🔥 ${streak} in a row! Perfect plotting!` :
+                   `✓ Correct! ${ALL_PTS.length - curIdx - 1} point${ALL_PTS.length-curIdx-1===1?'':'s'} left.`,
+      'correct'
+    );
+    addLog(curIdx, target);
+    curIdx++;
+    updateUI();
+    if (curIdx >= ALL_PTS.length) {
+      endTime = Date.now();
+      setTimeout(endGame, 900);
+    } else {
+      drawCanvas();
+    }
+    flashCanvas('correct');
+
+  } else {
+    // ✗ WRONG
+    streak = 0;
+    setFeedback(`✗ Not quite — check your scroll and try again!`, 'wrong');
+    flashCanvas('wrong');
+
+    // Unlock hint after 2 wrong
+    if (attempts[curIdx] >= 2) {
+      document.getElementById('hintLocked').style.display = 'none';
+      document.getElementById('hintUnlocked').style.display = 'block';
+    }
+  }
+
+  document.getElementById('scoreVal').textContent  = score;
+  document.getElementById('streakVal').textContent = streak;
+  document.getElementById('progressVal').textContent = curIdx;
+  buildOrbs();
+}
+
+let flashTimer = null;
+function flashCanvas(type) {
+  if (flashTimer) clearTimeout(flashTimer);
+  gCanvas.style.borderColor = type === 'correct' ? 'rgba(46,204,113,0.9)' : 'rgba(231,76,60,0.9)';
+  gCanvas.style.boxShadow   = type === 'correct'
+    ? '0 0 30px rgba(46,204,113,0.5)'
+    : '0 0 30px rgba(231,76,60,0.4)';
+  flashTimer = setTimeout(() => {
+    gCanvas.style.borderColor = '';
+    gCanvas.style.boxShadow = '';
+  }, 500);
+}
+
+// ════════════════════════════════════════
+// CANVAS DRAWING
+// ════════════════════════════════════════
+function drawCanvas() {
+  if (!gctx) return;
+  const ctx = gctx;
+  ctx.clearRect(0, 0, CS, CS);
+
+  // Background
+  ctx.fillStyle = '#060b10';
+  ctx.fillRect(0, 0, CS, CS);
+  const bg = ctx.createRadialGradient(CS/2, CS/2, 0, CS/2, CS/2, CS/2);
+  bg.addColorStop(0, 'rgba(46,204,113,0.03)'); bg.addColorStop(1, 'transparent');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, CS, CS);
+
+  // Grid
+  for (let i = 0; i <= GN; i++) {
+    const x = cx(i), y = cy(i), maj = i % 4 === 0;
+    ctx.strokeStyle = maj ? 'rgba(46,204,113,0.18)' : 'rgba(255,255,255,0.04)';
+    ctx.lineWidth   = maj ? 0.7 : 0.3;
+    ctx.beginPath(); ctx.moveTo(x, MG); ctx.lineTo(x, CS-MG); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(MG, y); ctx.lineTo(CS-MG, y); ctx.stroke();
+  }
+
+  // Axes
+  ctx.strokeStyle = 'rgba(46,204,113,0.45)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(MG, CS-MG); ctx.lineTo(CS-MG+6, CS-MG); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(MG, CS-MG); ctx.lineTo(MG, MG-6); ctx.stroke();
+
+  // Labels
+  ctx.fillStyle = 'rgba(46,204,113,0.5)'; ctx.font = '8px Orbitron,monospace'; ctx.textAlign = 'center';
+  for (let i = 0; i <= GN; i += 4) {
+    ctx.fillText(i, cx(i), CS-MG+13);
+    if (i > 0) { ctx.textAlign='right'; ctx.fillText(i, MG-5, cy(i)+3); ctx.textAlign='center'; }
+  }
+  ctx.textAlign='right'; ctx.fillText('0', MG-5, CS-MG+13); ctx.textAlign='center';
+  ctx.font='9px Orbitron,monospace'; ctx.fillStyle='rgba(46,204,113,0.55)';
+  ctx.fillText('x', CS-MG+16, CS-MG+4); ctx.fillText('y', MG, MG-10);
+
+  // Draw plotted lines
+  SECTIONS.forEach((sec, si) => {
+    const secPts = ALL_PTS.filter(p => p.si === si);
+    const col = sec.color;
+
+    // Build sub-paths respecting lifts
+    let subs = [[]], subIdx = 0;
+    secPts.forEach((p, i) => {
+      if (p.isLift) { subs.push([]); subIdx++; }
+      if (plotted[ALL_PTS.indexOf(p)]) subs[subIdx].push(p);
+      else if (subs[subIdx].length) { subs.push([]); subIdx++; }
+    });
+
+    subs.forEach(sub => {
+      if (sub.length < 2) return;
+      ctx.strokeStyle = col; ctx.lineWidth = 2.2;
+      ctx.shadowColor = col; ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.moveTo(cx(sub[0].x), cy(sub[0].y));
+      sub.slice(1).forEach(p => ctx.lineTo(cx(p.x), cy(p.y)));
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    });
+
+    // Dots
+    secPts.forEach(p => {
+      const i = ALL_PTS.indexOf(p);
+      if (!plotted[i]) return;
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(cx(p.x), cy(p.y), 3.5, 0, Math.PI*2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.arc(cx(p.x), cy(p.y), 3.5, 0, Math.PI*2); ctx.stroke();
+    });
+  });
+
+  // Hover crosshair — snaps to nearest grid point
+  if (hoverGX !== null && hoverGY !== null) {
+    const hx = cx(hoverGX), hy = cy(hoverGY);
+    ctx.strokeStyle = 'rgba(46,204,113,0.35)'; ctx.lineWidth = 0.8; ctx.setLineDash([4,4]);
+    ctx.beginPath(); ctx.moveTo(MG, hy); ctx.lineTo(CS-MG, hy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(hx, MG); ctx.lineTo(hx, CS-MG); ctx.stroke();
+    ctx.setLineDash([]);
+    // Snapped dot
+    ctx.beginPath(); ctx.arc(hx, hy, 5, 0, Math.PI*2);
+    ctx.strokeStyle = 'rgba(46,204,113,0.7)'; ctx.lineWidth = 1.5; ctx.stroke();
+    // Coordinate label
+    ctx.fillStyle = 'rgba(46,204,113,0.85)';
+    ctx.font = 'bold 9px Orbitron,monospace'; ctx.textAlign = 'left';
+    const lx = hx+10 > CS-MG-38 ? hx-42 : hx+10;
+    const ly = hy-10 < MG+12    ? hy+18  : hy-8;
+    ctx.fillText(`(${hoverGX},${hoverGY})`, lx, ly);
+  }
+
+  if (curIdx < ALL_PTS.length) requestAnimationFrame(drawCanvas);
+}
+
+function drawFullCreature(canvasId, size, lightBg=false) {
+  const cv = document.getElementById(canvasId); if (!cv) return;
+  const ctx = cv.getContext('2d'); const V = size;
+  const VM = size < 400 ? 22 : 28, VC = (V - VM*2) / GN;
+  const vx = g => VM + g*VC, vy = g => V - VM - g*VC;
+
+  ctx.clearRect(0,0,V,V);
+  ctx.fillStyle = lightBg ? '#f8fff8' : '#060b10'; ctx.fillRect(0,0,V,V);
+  if (!lightBg) {
+    const bg = ctx.createRadialGradient(V/2,V/2,0,V/2,V/2,V/2);
+    bg.addColorStop(0,'rgba(46,204,113,0.06)'); bg.addColorStop(1,'transparent');
+    ctx.fillStyle=bg; ctx.fillRect(0,0,V,V);
+  }
+
+  // Grid
+  for (let i=0;i<=GN;i++) {
+    const maj = i%4===0;
+    ctx.strokeStyle = lightBg
+      ? (maj ? 'rgba(26,138,74,0.18)' : 'rgba(0,0,0,0.04)')
+      : (maj ? 'rgba(46,204,113,0.15)' : 'rgba(255,255,255,0.03)');
+    ctx.lineWidth=0.4;
+    ctx.beginPath();ctx.moveTo(vx(i),VM);ctx.lineTo(vx(i),V-VM);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(VM,vy(i));ctx.lineTo(V-VM,vy(i));ctx.stroke();
+  }
+  // Axes labels
+  ctx.fillStyle=lightBg?'rgba(26,138,74,0.5)':'rgba(46,204,113,0.4)';
+  ctx.font='7px Orbitron,monospace'; ctx.textAlign='center';
+  for(let i=0;i<=GN;i+=4){
+    ctx.fillText(i,vx(i),V-VM+10);
+    if(i>0){ctx.textAlign='right';ctx.fillText(i,VM-3,vy(i)+3);ctx.textAlign='center';}
+  }
+  ctx.textAlign='right';ctx.fillText('0',VM-3,V-VM+10);
+
+  // Draw all sections
+  SECTIONS.forEach(sec => {
+    const lifts = sec.lifts;
+    let subs = [[]], si2 = 0;
+    sec.points.forEach((pt,i) => {
+      if (lifts.includes(i) && i>0) { subs.push([]); si2++; }
+      subs[si2].push(pt);
+    });
+    ctx.strokeStyle=sec.color; ctx.lineWidth=2.5; ctx.shadowColor=sec.color; ctx.shadowBlur=8;
+    subs.forEach(sub=>{
+      if(sub.length<2)return;
+      ctx.beginPath();ctx.moveTo(vx(sub[0][0]),vy(sub[0][1]));
+      sub.slice(1).forEach(p=>ctx.lineTo(vx(p[0]),vy(p[1])));
+      ctx.stroke();
+    });
+    ctx.shadowBlur=0;
+    sec.points.forEach(pt=>{
+      ctx.fillStyle=sec.color;
+      ctx.beginPath();ctx.arc(vx(pt[0]),vy(pt[1]),3,0,Math.PI*2);ctx.fill();
+    });
+  });
+}
+
+// ════════════════════════════════════════
+// UI
+// ════════════════════════════════════════
+function updateUI() {
+  if (curIdx < ALL_PTS.length) {
+    const p = ALL_PTS[curIdx];
+    document.getElementById('tpSection').textContent = p.sec.name;
+    document.getElementById('tpSection').style.color = p.sec.color;
+    document.getElementById('tpPointNum').textContent =
+      `Point ${p.pi+1} of ${p.sec.points.length}`;
+    const lift = document.getElementById('tpLift');
+    lift.className = 'tp-lift-warning' + (p.isLift ? ' visible' : '');
+  } else {
+    document.getElementById('tpSection').textContent = 'All done!';
+    document.getElementById('tpPointNum').textContent = '';
+  }
+  // Reset hint lock
+  document.getElementById('hintLocked').style.display = 'block';
+  document.getElementById('hintUnlocked').style.display = 'none';
+  document.getElementById('hintContent').classList.remove('visible');
+  hintVisible = false; hintUsedNow = false;
+  // Feedback reset
+  setFeedback('👆 Click the grid to plot your point', 'idle');
+}
+
+function setFeedback(msg, type) {
+  const el = document.getElementById('clickFeedback');
+  el.textContent = msg; el.className = 'click-feedback ' + type;
+}
+
+function addLog(idx, pt) {
+  const log = document.getElementById('txLog');
+  const msg = LOG_MSGS[idx] || `Point (${pt.x},${pt.y}) decoded — ${pt.sec.name} forming...`;
+  const e = document.createElement('div'); e.className='tx-entry';
+  e.innerHTML=`<span class="tx-tag">PT.${idx+1}</span>${msg}`;
+  log.appendChild(e); log.scrollTop=log.scrollHeight;
+}
+
+function toggleHint() {
+  hintVisible = !hintVisible;
+  const content = document.getElementById('hintContent');
+  const btn = document.getElementById('hintBtn');
+  if (hintVisible && curIdx < ALL_PTS.length) {
+    hintUsedNow = true; totalHints++;
+    const p = ALL_PTS[curIdx];
+    content.innerHTML = `<strong style="color:var(--gold);font-size:10px;">SIGNAL BOOST:</strong><br>
+      Find column <strong style="color:var(--green);">${p.x}</strong> on the bottom axis.
+      Find row <strong style="color:var(--green);">${p.y}</strong> on the side axis.
+      Click where they cross.
+      ${p.isLift ? '<br><em style="color:var(--gold);">Remember: lift your pencil — new line starts here!</em>' : ''}`;
+    content.classList.add('visible');
+    btn.textContent = 'Hide Hint';
+  } else {
+    content.classList.remove('visible');
+    btn.textContent = 'Reveal Hint';
+  }
+}
+
+function buildLegend() {
+  const el = document.getElementById('legendList'); el.innerHTML='';
+  SECTIONS.forEach(sec=>{
+    const d=document.createElement('div'); d.className='legend-item';
+    d.innerHTML=`<span class="legend-swatch" style="background:${sec.color};height:3px;"></span>
+      <span><strong style="color:${sec.color}">${sec.name}</strong> — ${sec.points.length} pts</span>`;
+    el.appendChild(d);
+  });
+}
+
+function buildOrbs() {
+  const wrap=document.getElementById('orbWrap'); wrap.innerHTML='';
+  ALL_PTS.forEach((_,i)=>{
+    const o=document.createElement('div');
+    o.className='orb'+(plotted[i]?' done':i===curIdx?' current':'');
+    wrap.appendChild(o);
+  });
+}
+
+// ════════════════════════════════════════
+// END GAME
+// ════════════════════════════════════════
+function endGame() {
+  showScreen('screen-victory');
+  launchConfetti();
+  const elapsed = Math.round(((endTime||Date.now())-startTime)/1000);
+  const m=Math.floor(elapsed/60), s=elapsed%60;
+  const totalAttempts=attempts.reduce((a,b)=>a+b,0);
+  const acc=Math.round((ALL_PTS.length/Math.max(totalAttempts,1))*100);
+  document.getElementById('victoryStats').innerHTML=`
+    <div class="v-stat"><div class="vv">${score}</div><div class="vl">Score</div></div>
+    <div class="v-stat"><div class="vv">${ALL_PTS.length}</div><div class="vl">Plotted</div></div>
+    <div class="v-stat"><div class="vv">${acc}%</div><div class="vl">Accuracy</div></div>
+    <div class="v-stat"><div class="vv">${m}:${String(s).padStart(2,'0')}</div><div class="vl">Time</div></div>`;
+  setTimeout(()=>drawFullCreature('victoryCanvas',440),100);
+}
+
+function launchConfetti(){
+  const cols=['#2ecc71','#e74c3c','#9b59b6','#3498db','#f0c040','#e67e22'];
+  for(let i=0;i<70;i++){
+    const el=document.createElement('div'); el.className='confetti-piece';
+    el.style.cssText=`left:${Math.random()*100}vw;top:-10px;background:${cols[Math.floor(Math.random()*cols.length)]};width:${6+Math.random()*7}px;height:${6+Math.random()*7}px;border-radius:${Math.random()>.5?'50%':'2px'};animation-duration:${2+Math.random()*3}s;animation-delay:${Math.random()*1.2}s;`;
+    document.body.appendChild(el); setTimeout(()=>el.remove(),6000);
+  }
+}
+
+// ════════════════════════════════════════
+// RESULTS PAGE
+// ════════════════════════════════════════
+function populateResults(){
+  const elapsed=Math.round(((endTime||Date.now())-startTime)/1000);
+  const m=Math.floor(elapsed/60),s=elapsed%60;
+  const totalAttempts=attempts.reduce((a,b)=>a+b,0);
+  const acc=Math.round((ALL_PTS.length/Math.max(totalAttempts,1))*100);
+  const now=new Date();
+  document.getElementById('rName').textContent=studentName;
+  document.getElementById('rPeriod').textContent=studentPeriod;
+  document.getElementById('rDate').textContent=now.toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'});
+  document.getElementById('rScore').textContent=score;
+  document.getElementById('rAcc').textContent=acc+'%';
+  document.getElementById('rTime').textContent=`${m}:${String(s).padStart(2,'0')}`;
+  document.getElementById('rHints').textContent=totalHints;
+  document.getElementById('rFooter').textContent=studentPeriod!=='—'?studentPeriod:'';
+
+  let secStart=0;
+  document.getElementById('rSecTable').innerHTML=SECTIONS.map(sec=>{
+    const n=sec.points.length;
+    const a=attempts.slice(secStart,secStart+n);
+    const first=a.filter(x=>x===1).length;
+    const tot=a.reduce((x,y)=>x+y,0);
+    const pct=Math.round(first/n*100);
+    secStart+=n;
+    return `<tr class="${pct>=90?'good':pct<60?'poor':''}">
+      <td style="color:${sec.color};font-weight:600;">${sec.name}</td>
+      <td>${n}</td><td>${first}/${n} (${pct}%)</td>
+      <td>${tot}</td><td>${pct>=90?'Excellent ✓':pct>=70?'Good':'Needs Review'}</td></tr>`;
+  }).join('');
+
+  const hard=ALL_PTS.map((p,i)=>({...p,att:attempts[i],gi:i})).filter(p=>p.att>1).sort((a,b)=>b.att-a.att).slice(0,6);
+  document.getElementById('rHardTable').innerHTML=hard.length
+    ? hard.map(p=>`<tr class="${p.att>3?'poor':''}"><td>${p.gi+1}</td><td style="color:${p.sec.color}">${p.sec.name}</td><td>${p.att} click${p.att>1?'s':''}</td></tr>`).join('')
+    : `<tr><td colspan="3" style="color:#1a8a4a;font-style:italic;">No points needed more than one click — excellent work!</td></tr>`;
+}
+
+// ════════════════════════════════════════
+// TEACHER KEY
+// ════════════════════════════════════════
+function buildKeyScreen(){
+  setTimeout(()=>{
+    drawFullCreature('keyCanvas',320,false);
+    document.getElementById('keyShowPw').textContent=TEACHER_PASSWORD;
+
+    // Legend
+    document.getElementById('keyLegend').innerHTML=SECTIONS.map(s=>
+      `<span style="display:inline-flex;align-items:center;gap:5px;">
+        <span style="display:inline-block;width:18px;height:3px;background:${s.color};border-radius:2px;"></span>
+        <span>${s.name}</span></span>`).join('');
+
+    // Grid
+    const grid=document.getElementById('keyGrid');
+    if(grid.innerHTML!=='') return;
+    SECTIONS.forEach(sec=>{
+      const div=document.createElement('div'); div.className='key-sec';
+      div.innerHTML=`
+        <div class="key-sec-hdr" style="background:${sec.color}18;border-bottom-color:${sec.color}33;">
+          <span style="width:10px;height:10px;border-radius:50%;background:${sec.color};display:inline-block;"></span>
+          <h3 style="color:${sec.color};">${sec.name}</h3>
+          <span class="kc">${sec.points.length} pts</span>
+        </div>
+        ${sec.lifts.length?`<div style="padding:4px 8px;font-size:9px;color:var(--gold);opacity:0.7;font-style:italic;">⚠ Lift pencil at point${sec.lifts.map(l=>` ${l+1}`).join(',')}</div>`:''}
+        <table class="key-tbl">
+          <tr><th>#</th><th>x</th><th>y</th></tr>
+          ${sec.points.map((pt,i)=>{
+            const isLift=sec.lifts.includes(i)&&i>0;
+            return isLift
+              ? `<tr class="lift-row"><td colspan="3">↑ lift pencil here</td></tr>
+                 <tr><td style="opacity:.5">${i+1}</td><td style="color:${sec.color};font-weight:700;">${pt[0]}</td><td style="color:${sec.color};font-weight:700;">${pt[1]}</td></tr>`
+              : `<tr><td style="opacity:.4">${i+1}</td><td style="color:${sec.color};font-weight:700;">${pt[0]}</td><td style="color:${sec.color};font-weight:700;">${pt[1]}</td></tr>`;
+          }).join('')}
+        </table>`;
+      grid.appendChild(div);
+    });
+  },100);
+}
+
+// ════════════════════════════════════════
+// PASSWORD
+// ════════════════════════════════════════
+function promptTeacherKey(){
+  document.getElementById('pwOverlay').style.display='flex';
+  document.getElementById('pwInput').value='';
+  document.getElementById('pwErr').textContent='';
+  setTimeout(()=>document.getElementById('pwInput').focus(),50);
+}
+function closePw(){ document.getElementById('pwOverlay').style.display='none'; }
+function checkPw(){
+  if(document.getElementById('pwInput').value.trim()===TEACHER_PASSWORD){
+    closePw(); showScreen('screen-key'); buildKeyScreen();
+  } else {
+    document.getElementById('pwErr').textContent='Incorrect password.';
+    document.getElementById('pwInput').value='';
+    document.getElementById('pwInput').focus();
+  }
+}
+
+// ════════════════════════════════════════
+// STARFIELD
+// ════════════════════════════════════════
+(function(){
+  const sf=document.getElementById('starfield');
+  for(let i=0;i<120;i++){
+    const s=document.createElement('div'); s.className='star';
+    const sz=Math.random()*1.8+0.4;
+    s.style.cssText=`width:${sz}px;height:${sz}px;left:${Math.random()*100}%;top:${Math.random()*100}%;--dur:${2+Math.random()*4}s;animation-delay:${Math.random()*4}s;opacity:${Math.random()*0.6+0.2}`;
+    sf.appendChild(s);
+  }
+})();
+</script>
+</body>
+</html>
